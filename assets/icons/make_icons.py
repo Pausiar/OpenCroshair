@@ -5,9 +5,10 @@ Outputs (next to this script):
   icon.png  256x256 RGBA
   icon.ico  multi-size ICO: 16, 32, 48, 64, 128, 256
 
-Design: dark rounded square (#101318), blue (#3B82F6) crosshair with a centre gap,
-cyan (#22D3EE) centre dot. Geometry is defined as signed distance functions so the
-same drawing works with Pillow (if installed) or with the pure-python fallback writer.
+Design: blue gradient rounded square (#2563EB to #1D4ED8), four thick white arms with
+a wide centre gap and an amber (#FBBF24) centre dot. Geometry is defined as signed
+distance functions so the same drawing works with Pillow (if installed) or with the
+pure-python fallback writer.
 Edges are anti-aliased from the SDF (coverage = clamp(0.5 - distance / pixel)).
 
 Usage: python3 make_icons.py
@@ -18,9 +19,10 @@ import struct
 import sys
 import zlib
 
-BG = (0x10, 0x13, 0x18)
-BLUE = (0x3B, 0x82, 0xF6)
-CYAN = (0x22, 0xD3, 0xEE)
+BG_TOP = (0x25, 0x63, 0xEB)
+BG_BOTTOM = (0x1D, 0x4E, 0xD8)
+WHITE = (0xFF, 0xFF, 0xFF)
+AMBER = (0xFB, 0xBF, 0x24)
 
 ICO_SIZES = [16, 32, 48, 64, 128, 256]
 PNG_SIZE = 256
@@ -55,13 +57,11 @@ def render_rgba(size):
     pixel = 1.0  # one output pixel in output units
     cx = cy = s / 2.0
     half = s / 2.0
-    radius = 0.22 * s
-    arm_outer = 0.40 * s
-    arm_inner = 0.12 * s
-    thick = max(0.06 * s, 1.0)
-    dot_r = 0.075 * s
-    ring_r = 0.30 * s
-    ring_w = max(0.045 * s, 0.9)
+    radius = 0.24 * s
+    arm_outer = 0.36 * s
+    arm_inner = 0.16 * s
+    thick = max(0.10 * s, 1.0)
+    dot_r = 0.08 * s
     out = bytearray(size * size * 4)
     for j in range(size):
         for i in range(size):
@@ -71,20 +71,23 @@ def render_rgba(size):
             a_bg = _coverage(_rounded_box_sd(px, py, half - 0.5, radius), pixel)
             if a_bg <= 0.0:
                 continue  # fully transparent corner
-            # Crosshair: four arms with a gap around the centre, plus a thin ring.
+            # Crosshair: four thick rounded arms with a gap around the centre.
             d_arms = math.inf
             for (ax, ay, bx, by) in (
                 (-arm_outer, 0, -arm_inner, 0), (arm_inner, 0, arm_outer, 0),
                 (0, -arm_outer, 0, -arm_inner), (0, arm_inner, 0, arm_outer),
             ):
-                d_arms = min(d_arms, _seg_dist(px, py, ax, ay, bx, by) - thick / 2.0)
-            d_ring = abs(math.hypot(px, py) - ring_r) - ring_w / 2.0
-            a_blue = _coverage(min(d_arms, d_ring), pixel)
+                d_arms = min(d_arms, _seg_dist(px, py, ax, ay, bx, by))
+            a_white = _coverage(d_arms - thick / 2.0, pixel)
             a_dot = _coverage(math.hypot(px, py) - dot_r, pixel)
-            r, g, b = BG
-            # Composite blue over background, then cyan dot over that.
-            r, g, b = (r + (BLUE[0] - r) * a_blue, g + (BLUE[1] - g) * a_blue, b + (BLUE[2] - b) * a_blue)
-            r, g, b = (r + (CYAN[0] - r) * a_dot, g + (CYAN[1] - g) * a_dot, b + (CYAN[2] - b) * a_dot)
+            # Diagonal blue gradient background.
+            t = (i + j) / (2.0 * (s - 1.0))
+            r = BG_TOP[0] + (BG_BOTTOM[0] - BG_TOP[0]) * t
+            g = BG_TOP[1] + (BG_BOTTOM[1] - BG_TOP[1]) * t
+            b = BG_TOP[2] + (BG_BOTTOM[2] - BG_TOP[2]) * t
+            # Composite white arms, then amber dot, over the background.
+            r, g, b = (r + (WHITE[0] - r) * a_white, g + (WHITE[1] - g) * a_white, b + (WHITE[2] - b) * a_white)
+            r, g, b = (r + (AMBER[0] - r) * a_dot, g + (AMBER[1] - g) * a_dot, b + (AMBER[2] - b) * a_dot)
             o = (j * size + i) * 4
             out[o] = int(round(r))
             out[o + 1] = int(round(g))

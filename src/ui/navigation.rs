@@ -45,10 +45,9 @@ fn wordmark(ui: &mut Ui) {
     let p = theme::palette(ui.ctx());
     ui.add_space(4.0);
     ui.horizontal(|ui| {
-        let (logo, _) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::hover());
+        let (logo, _) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::hover());
         if ui.is_rect_visible(logo) {
-            ui.painter().rect_filled(logo, 7.0, p.primary);
-            widgets::paint_icon(ui.painter(), logo.shrink(5.0), Icon::Editor, p.on_primary);
+            widgets::paint_logo(ui.painter(), logo);
         }
         ui.add_space(8.0);
         ui.label(widgets::heading_text("OpenCrosshair", 19.0).color(p.text));

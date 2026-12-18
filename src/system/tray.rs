@@ -15,22 +15,22 @@ pub enum TrayEvent {
 }
 
 const SIZE: u32 = 32;
-const BG: [f32; 3] = [16.0, 19.0, 24.0]; // #101318
-const BLUE: [f32; 3] = [59.0, 130.0, 246.0]; // #3B82F6
-const CYAN: [f32; 3] = [34.0, 211.0, 238.0]; // #22D3EE
+const BG_TOP: [f32; 3] = [0x25 as f32, 0x63 as f32, 0xEB as f32]; // #2563EB
+const BG_BOTTOM: [f32; 3] = [0x1D as f32, 0x4E as f32, 0xD8 as f32]; // #1D4ED8
+const WHITE: [f32; 3] = [255.0, 255.0, 255.0];
+const AMBER: [f32; 3] = [0xFB as f32, 0xBF as f32, 0x24 as f32]; // #FBBF24
 
-/// Procedural 32x32 tray icon (same design as `assets/icons/make_icons.py`).
+/// Procedural 32x32 tray icon (same design as `assets/icons/make_icons.py`):
+/// blue gradient rounded square, four thick white arms and an amber centre dot.
 /// Returns `(rgba, width, height)` with non-premultiplied RGBA bytes.
 pub fn icon_rgba() -> (Vec<u8>, u32, u32) {
     let s = SIZE as f32;
     let half = s / 2.0;
-    let radius = 0.22 * s;
-    let arm_outer = 0.40 * s;
-    let arm_inner = 0.12 * s;
-    let thick = (0.06 * s).max(1.0);
-    let ring_r = 0.30 * s;
-    let ring_w = (0.045 * s).max(0.9);
-    let dot_r = 0.075 * s;
+    let radius = 0.24 * s;
+    let arm_outer = 0.36 * s;
+    let arm_inner = 0.16 * s;
+    let thick = (0.10 * s).max(1.0);
+    let dot_r = 0.08 * s;
 
     let mut out = vec![0u8; (SIZE * SIZE * 4) as usize];
     for j in 0..SIZE {
@@ -51,17 +51,18 @@ pub fn icon_rgba() -> (Vec<u8>, u32, u32) {
             ];
             let d_arms = arms
                 .iter()
-                .map(|&(ax, ay, bx, by)| seg_dist(px, py, ax, ay, bx, by) - thick / 2.0)
+                .map(|&(ax, ay, bx, by)| seg_dist(px, py, ax, ay, bx, by))
                 .fold(f32::INFINITY, f32::min);
-            let r = (px * px + py * py).sqrt();
-            let d_ring = (r - ring_r).abs() - ring_w / 2.0;
-            let a_blue = coverage(d_arms.min(d_ring));
-            let a_dot = coverage(r - dot_r);
+            let a_white = coverage(d_arms - thick / 2.0);
+            let a_dot = coverage((px * px + py * py).sqrt() - dot_r);
 
-            let mut c = BG;
+            // Diagonal blue gradient background.
+            let t = (i + j) as f32 / (2.0 * (s - 1.0));
+            let mut c = [0.0_f32; 3];
             for k in 0..3 {
-                c[k] += (BLUE[k] - c[k]) * a_blue;
-                c[k] += (CYAN[k] - c[k]) * a_dot;
+                c[k] = BG_TOP[k] + (BG_BOTTOM[k] - BG_TOP[k]) * t;
+                c[k] += (WHITE[k] - c[k]) * a_white;
+                c[k] += (AMBER[k] - c[k]) * a_dot;
             }
             let o = ((j * SIZE + i) * 4) as usize;
             out[o] = c[0].round() as u8;
@@ -230,7 +231,7 @@ mod tests {
     }
 
     #[test]
-    fn icon_rgba_corners_transparent_centre_is_cyan_dot() {
+    fn icon_rgba_corners_transparent_centre_is_amber_dot() {
         let (rgba, w, _) = icon_rgba();
         let px = |x: u32, y: u32| {
             let o = ((y * w + x) * 4) as usize;
@@ -239,11 +240,14 @@ mod tests {
         assert_eq!(px(0, 0)[3], 0, "corner must be transparent");
         let centre = px(16, 16);
         assert_eq!(centre[3], 255);
-        // Centre dot is cyan: green and blue dominate red.
-        assert!(centre[1] > 150 && centre[2] > 150 && centre[0] < 100, "{centre:?}");
-        // Background away from the crosshair is the dark app background.
+        // Centre dot is amber (#FBBF24): red and green dominate blue.
+        assert!(centre[0] > 220 && centre[1] > 150 && centre[2] < 80, "{centre:?}");
+        // Background near the top-left is the blue brand gradient start (#2563EB).
         let bg = px(6, 6);
         assert_eq!(bg[3], 255);
-        assert!(bg[0] < 40 && bg[1] < 40 && bg[2] < 50);
+        assert!(bg[0] < 90 && bg[1] > 70 && bg[2] > 190, "{bg:?}");
+        // An arm pixel just above the centre gap is white.
+        let arm = px(16, 8);
+        assert!(arm[0] > 200 && arm[1] > 200 && arm[2] > 200, "{arm:?}");
     }
 }
