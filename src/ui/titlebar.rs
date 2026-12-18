@@ -119,12 +119,9 @@ pub fn show_ui(ui: &mut Ui, theme_mode: &mut ThemeMode, maximized: bool) -> Titl
 const BUTTON_ICON_SIZE: f32 = 32.0;
 
 fn logo(ui: &mut Ui) {
-    let p = theme::palette(ui.ctx());
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(24.0), Sense::hover());
     if ui.is_rect_visible(rect) {
-        let painter = ui.painter();
-        painter.rect_filled(rect, 6.0, p.primary);
-        widgets::paint_icon(painter, rect.shrink(4.0), Icon::Editor, p.on_primary);
+        widgets::paint_logo(ui.painter(), rect);
     }
 }
 

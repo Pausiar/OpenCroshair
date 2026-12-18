@@ -6,8 +6,8 @@ use crate::state::{AppState, Page};
 use crate::storage::import_export::{export_collection, export_crosshair, merge_imports, parse_import};
 use crate::ui::theme::{self, Palette};
 use crate::ui::widgets::{
-    BUTTON_HEIGHT, Icon, PreviewScene, caption, danger_button, empty_state, ghost_button, paint_icon,
-    preview_scene_box, primary_button, search_field, secondary_button,
+    ANIM_TIME, BUTTON_HEIGHT, Icon, PreviewScene, caption, danger_button, empty_state, ghost_button, mix_color,
+    paint_icon, preview_scene_box, primary_button, search_field, secondary_button,
 };
 use eframe::egui::{
     self, Align2, CornerRadius, CursorIcon, FontFamily, FontId, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Vec2,
@@ -423,7 +423,8 @@ fn grid(ui: &mut egui::Ui, state: &AppState, pu: &PresetsUi, actions: &mut Vec<A
 }
 
 /// One preset tile. The tile is allocated once at a fixed size; everything inside is painted into
-/// fixed rects, so hovering never changes the layout of the grid.
+/// fixed rects, so hovering never changes the layout of the grid. On hover the whole card grows
+/// slightly inside its own slot (0.97 -> 1.0 scale) and gets a bright accent glow.
 fn card(ui: &mut egui::Ui, p: &Preset, active: bool, actions: &mut Vec<Action>) {
     let pal = theme::palette(ui.ctx());
     let (tile, resp) = ui.allocate_exact_size(Vec2::new(CARD_W, CARD_H), Sense::click());
@@ -432,30 +433,51 @@ fn card(ui: &mut egui::Ui, p: &Preset, active: bool, actions: &mut Vec<Action>) 
         return;
     }
     let hovered = ui.rect_contains_pointer(tile);
+    let t = ui
+        .ctx()
+        .animate_value_with_time(resp.id.with("hover"), if hovered { 1.0 } else { 0.0 }, ANIM_TIME);
     let painter = ui.painter().clone();
+
+    // Grow from 97% to 100% of the slot on hover: the card never leaves its allocated rect, so
+    // the other tiles stay exactly where they are.
+    let scale = 0.97 + 0.03 * t;
+    let draw = Rect::from_center_size(tile.center(), tile.size() * scale);
+
+    // Bright accent glow around the card while hovered.
+    if t > 0.01 {
+        let halo = Stroke::new(2.5, pal.accent.gamma_multiply(0.25 * t));
+        painter.rect_stroke(
+            tile.shrink(1.0),
+            CornerRadius::same(CARD_RADIUS + 2),
+            halo,
+            StrokeKind::Inside,
+        );
+    }
 
     let border = if active {
         Stroke::new(2.0, pal.accent)
-    } else if hovered {
-        Stroke::new(1.0, pal.accent)
     } else {
-        Stroke::new(1.0, pal.border)
+        Stroke::new(1.0 + t, mix_color(pal.border, pal.accent, t))
     };
-    painter.rect_filled(tile, CARD_RADIUS, pal.surface);
-    painter.rect_stroke(tile, CARD_RADIUS, border, StrokeKind::Inside);
+    painter.rect_filled(draw, CARD_RADIUS, mix_color(pal.surface, pal.surface_alt, 0.55 * t));
+    painter.rect_stroke(draw, CARD_RADIUS, border, StrokeKind::Inside);
 
     // Dark preview thumbnail, scaled so the whole crosshair fits the 76 px square inside it.
-    let thumb = Rect::from_min_size(tile.min + Vec2::splat(8.0), Vec2::new(CARD_W - 16.0, THUMB_H));
+    let pad = 8.0 * scale;
+    let thumb = Rect::from_min_size(
+        draw.min + Vec2::splat(pad),
+        Vec2::new(draw.width() - 2.0 * pad, THUMB_H * scale),
+    );
     let bounds = p.crosshair.bounding_size() as f32;
     preview_scene_box(
         ui,
         thumb,
         PreviewScene::Dark,
         &p.crosshair,
-        (76.0 / bounds).clamp(0.1, 3.0),
+        (76.0 * scale / bounds).clamp(0.1, 3.0),
     );
 
-    let name_pos = Pos2::new(tile.left() + 12.0, thumb.bottom() + 10.0);
+    let name_pos = Pos2::new(draw.left() + 12.0 * scale, thumb.bottom() + 10.0 * scale);
     painter.text(
         name_pos,
         Align2::LEFT_TOP,
@@ -482,6 +504,7 @@ fn card(ui: &mut egui::Ui, p: &Preset, active: bool, actions: &mut Vec<Action>) 
 
     // Favorite star on a small surface chip, top-right of the thumbnail. Its own click area.
     let star_c = Pos2::new(thumb.right() - 16.0, thumb.top() + 16.0);
+    let star_r = STAR_SIZE / 2.0 * scale;
     let star = ui
         .interact(
             Rect::from_center_size(star_c, Vec2::splat(STAR_SIZE)),
@@ -501,8 +524,8 @@ fn card(ui: &mut egui::Ui, p: &Preset, active: bool, actions: &mut Vec<Action>) 
     } else {
         pal.text_muted
     };
-    painter.circle_filled(star_c, STAR_SIZE / 2.0, pal.surface);
-    painter.circle_stroke(star_c, STAR_SIZE / 2.0, Stroke::new(1.0, pal.border));
+    painter.circle_filled(star_c, star_r, pal.surface);
+    painter.circle_stroke(star_c, star_r, Stroke::new(1.0, pal.border));
     paint_icon(
         &painter,
         Rect::from_center_size(star_c, Vec2::splat(14.0)),
@@ -513,7 +536,7 @@ fn card(ui: &mut egui::Ui, p: &Preset, active: bool, actions: &mut Vec<Action>) 
     // Hover actions exist only while the pointer is over the tile, in a fixed bottom row.
     let ops = tile_ops(p.builtin);
     let clicked_op = if hovered {
-        action_row(ui, &painter, tile, &p.id, &ops, pal)
+        action_row(ui, &painter, draw, &p.id, &ops, pal)
     } else {
         None
     };

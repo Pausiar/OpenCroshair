@@ -868,6 +868,44 @@ pub fn icon(ui: &mut Ui, kind: Icon, size: f32, color: Color32) -> Response {
     resp
 }
 
+/// Brand colors of the OpenCrosshair logo mark.
+pub const LOGO_BLUE: Color32 = Color32::from_rgb(0x25, 0x63, 0xEB);
+pub const LOGO_BLUE_LIGHT: Color32 = Color32::from_rgb(0x60, 0xA5, 0xFA);
+pub const LOGO_WHITE: Color32 = Color32::from_rgb(0xFF, 0xFF, 0xFF);
+pub const LOGO_AMBER: Color32 = Color32::from_rgb(0xFB, 0xBF, 0x24);
+
+/// Paint the OpenCrosshair logo mark (blue rounded square, four white arms, amber centre dot)
+/// inside `rect`. Works on both themes and at any size (16 px and up).
+pub fn paint_logo(painter: &Painter, rect: Rect) {
+    let s = rect.width().min(rect.height());
+    let r = Rect::from_center_size(rect.center(), Vec2::splat(s));
+    let c = r.center();
+    painter.rect_filled(r, 0.24 * s, LOGO_BLUE);
+    painter.rect_stroke(
+        r.shrink(0.05 * s),
+        0.20 * s,
+        Stroke::new((0.022 * s).max(1.0), LOGO_BLUE_LIGHT.gamma_multiply(0.55)),
+        StrokeKind::Inside,
+    );
+    let thick = 0.10 * s;
+    let radius = thick / 2.0;
+    let inner = 0.16 * s;
+    let outer = 0.36 * s;
+    let h = thick / 2.0;
+    // Left and right arms.
+    for sign in [-1.0_f32, 1.0] {
+        let x0 = c.x + sign * inner;
+        let x1 = c.x + sign * outer;
+        let arm = Rect::from_min_max(Pos2::new(x0.min(x1), c.y - h), Pos2::new(x0.max(x1), c.y + h));
+        painter.rect_filled(arm, radius, LOGO_WHITE);
+        let y0 = c.y + sign * inner;
+        let y1 = c.y + sign * outer;
+        let arm = Rect::from_min_max(Pos2::new(c.x - h, y0.min(y1)), Pos2::new(c.x + h, y0.max(y1)));
+        painter.rect_filled(arm, radius, LOGO_WHITE);
+    }
+    painter.circle_filled(c, 0.08 * s, LOGO_AMBER);
+}
+
 /// Paint an icon directly with a painter inside `rect` (used by clickable items).
 pub fn paint_icon(p: &Painter, rect: Rect, kind: Icon, color: Color32) {
     let k = rect.width().min(rect.height()) / 24.0;
